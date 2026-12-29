@@ -1,0 +1,7 @@
+course_code,course_name,prerequisite
+CS101,Programming I,
+CS102,Programming II,CS101
+CS201,Data Structures,CS102
+CS210,Database Fundamentals,CS101
+MATH101,Discrete Mathematics,
+AI201,Introduction to AI,CS102;MATH101

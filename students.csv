@@ -1,0 +1,4 @@
+student_id,name,completed_courses
+250001,Mona Ali,CS101;MATH101
+250002,Omar Hassan,CS101;CS102;MATH101
+250003,Salma Adel,MATH101
