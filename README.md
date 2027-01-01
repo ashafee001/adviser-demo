@@ -1,64 +1,79 @@
-# Advisor101 — Simplified Render replacement
+# Advisor101 — Modular Render replacement
 
-This is the simplified four-button, seven-list dashboard for the existing
-Advisor101 V2 Render deployment. The backend and package.json are byte-for-byte
-copies of the original V2 package. The only application change is the simpler
-public/index.html, which contains HTML, CSS and JavaScript in one file.
+This package retains the four-button, seven-list web interface and the existing
+Dify workflow inputs, outputs, keys, URLs and Render settings. The Node.js
+backend has been reorganized into two files:
 
-## Easiest update: replace one file in the existing GitHub repository
+- **server.js** (112 lines): receive browser requests, invoke Dify, return results.
+- **helpers.js**: password authentication, JSON response handling, data validation,
+  sample directory and formatting. Read this file only when you need the details.
+- **public/index.html**: the previously delivered simplified frontend (242 lines).
+- **package.json**: unchanged; npm start runs node server.js.
+- Test scripts check the API behavior and button handlers with simulated data.
+
+## 1. Update your existing GitHub repository
 
 1. Extract the ZIP.
-2. Open your existing Advisor101 GitHub repository (the one linked to Render).
-3. Open the public folder.
-4. Replace public/index.html with the supplied public/index.html. Use Add file >
-   Upload files while inside public, or edit the existing index.html and paste
-   the new file's complete contents. Commit to the branch Render already uses.
-5. Render will automatically redeploy if automatic deployment is enabled.
-   Otherwise select Manual Deploy > Deploy latest commit in the EXISTING service.
-6. Open your existing Render website URL. If necessary refresh the page.
-7. Sign in with username advisor and the same APP_ACCESS_PASSWORD you configured.
-8. Click Get students, select one, load the catalogue, then test buttons 3 and 4.
+2. Open the repository already linked to your Render service.
+3. At its root, replace server.js and add helpers.js **in the same commit**.
+4. If the repository still uses the old web interface, also replace
+   public/index.html with the file inside this package's public folder.
+   If you already deployed the simplified frontend, you can keep it.
+5. Commit to the branch Render already deploys. Upload files, not the ZIP itself.
+6. Wait for automatic deployment, or use Manual Deploy > Deploy latest commit
+   in the **existing** service if automatic deployment is disabled.
+7. Open the same Render URL and sign in with username advisor and your existing
+   password.
 
-Do not create a new Render service, change its environment variables, regenerate
-API keys, or change Dify workflows. Do not upload the ZIP itself or accidentally
-create a nested project folder. You may also replace all files in the repository
-with the contents of the ZIP: the backend, configuration and tests are included.
-There is no .env file or actual API key in this archive.
+**No change to Dify, Render environment variables, build/start commands, or API
+keys is required.** This replacement assumes the existing V2 deployment
+already uses the four API routes and Dify response contracts below.
 
-## What is unchanged?
+You can also replace the complete repository contents with the extracted files
+while preserving their folder structure. Never commit real API keys, a .env
+file, or real student data. Only use synthetic records in this shared-password
+classroom demonstration.
 
-- Existing Dify workflows: get_courses, get_student, check_eligibility and
-  optionally get_students.
-- Existing Render variables: APP_ACCESS_PASSWORD, DIFY_COURSES_KEY,
-  DIFY_STUDENT_KEY, DIFY_ELIGIBILITY_KEY and optional DIFY_STUDENTS_KEY.
-- Existing Render build and start commands: npm install and npm start.
-- Existing server.js (including password authentication, dynamic port and
-  /health endpoint) and package.json.
-- Three synthetic students are used for List 1 if DIFY_STUDENTS_KEY is not set.
-  Finished courses, course catalogue and eligibility are fetched from Dify.
-- Dify response contracts and local API paths are unchanged.
+## 2. Trace the code
 
-## Read public/index.html in this order
+Start reading server.js section 2 (the button routes), then section 1 (callDify).
 
-PART 1: CSS — visual appearance.
-PART 2: HTML — four buttons and seven lists.
-PART 3: JavaScript — one named function per button.
-
-| Button | JavaScript | HTTP request to backend | Dify workflow | Output |
+| Button | Browser handler | Render route | Workflow | Existing key |
 |---|---|---|---|---|
-| 1 | getStudents() | GET /api/students | get_students (optional) | List 1 |
-| 2 | getCourses() | GET /api/courses | get_courses | List 2 |
-| 3 | getFinished() | GET /api/student?id=250001 | get_student | List 3 |
-| 4 | checkEligibility() | GET /api/eligibility?id=250001 | check_eligibility | Lists 4–7 |
+| 1 | getStudents() | /api/students | get_students (optional) | DIFY_STUDENTS_KEY |
+| 2 | getCourses() | /api/courses | get_courses | DIFY_COURSES_KEY |
+| 3 | getFinished() | /api/student?id=... | get_student | DIFY_STUDENT_KEY |
+| 4 | checkEligibility() | /api/eligibility?id=... | check_eligibility | DIFY_ELIGIBILITY_KEY |
 
-Each JavaScript function calls the same request() helper. The backend runs
-the appropriate published Dify workflow, sends the returned JSON to the browser,
-and the JavaScript fills a list or table. When a student changes, the previous
-results are cleared. Course eligibility is determined by Dify, not the browser.
-The dashboard calls the individual workflows/tools directly, as in V2.
+Example: Button 3
+- HTML calls getFinished().
+- JavaScript reads student_id from the selected option.
+- The browser sends GET /api/student?id=250001.
+- server.js validates the ID, then calls callDify('get_student', 'DIFY_STUDENT_KEY', inputs).
+- callDify reads the private key and sends POST https://api.dify.ai/v1/workflows/run.
+- Dify executes the published workflow with inputs: {"student_id":"250001"}.
+- helpers.js reads the Dify result and normalizes completed_courses to an array.
+- server.js responds to the browser, which renders List 3.
 
-## Test
+The four buttons call the deterministic workflow tools directly, as in V2.
+The natural-language Advisor101 agent remains available separately in Dify.
+If DIFY_STUDENTS_KEY is absent, the student directory falls back to the same
+three synthetic students. All course and eligibility results still come from
+Dify.
 
-Run npm test to run the original backend tests and a simulated frontend test.
-Live Render, real browser and Dify integration must still be tested in your account.
-This is a shared-password classroom application intended only for synthetic data.
+## 3. Unchanged Render settings
+
+Build command: npm install
+Start command: npm start
+Health endpoint: /health
+Environment variable names: APP_ACCESS_PASSWORD, DIFY_COURSES_KEY,
+DIFY_STUDENT_KEY, DIFY_ELIGIBILITY_KEY and optional DIFY_STUDENTS_KEY.
+
+.env.example is a template only. Keep your actual keys in Render.
+
+## 4. Tests
+
+Run npm test using Node.js 20 or newer to run the regression tests. No npm
+dependencies are required. The tests use simulated API data, not your live
+Dify account. After redeployment, verify the Dify workflows with real test
+requests in the existing service.
