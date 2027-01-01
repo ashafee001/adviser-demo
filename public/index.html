@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Advisor101</title>
+    <!-- PART 1: CSS — appearance only -->
+    <style>
+        /* Simple styling. No JavaScript or application logic here. */
+        body {
+            font-family: Arial, sans-serif;
+            background: #f2f6f8;
+            color: #18364a;
+            max-width: 900px;
+            margin: 24px auto;
+            padding: 0 16px;
+        }
+        section {
+            background: white;
+            border: 1px solid #d9e3e9;
+            border-radius: 8px;
+            padding: 18px;
+            margin-bottom: 16px;
+        }
+        h1, h2 { margin-top: 0; }
+        button {
+            padding: 10px 16px;
+            background: #087f83;
+            color: white;
+            border: 0;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        button:disabled { background: #a0a9ae; cursor: not-allowed; }
+        select { width: 100%; padding: 8px; font-size: 16px; }
+        option { padding: 6px; }
+        table { width: 100%; border-collapse: collapse; margin: 12px 0; table-layout: fixed; }
+        th, td { text-align: left; padding: 10px; border: 1px solid #d9e3e9; overflow-wrap: anywhere; }
+        th { background: #e9f1f5; }
+        .eligible th { background: #dcf1e6; }
+        .blocked th { background: #f8e2dc; }
+        li { padding: 5px 0; }
+    </style>
+</head>
+<body>
+    <!-- PART 2: HTML — four buttons and seven lists -->
+    <h1>Advisor101 — Student Course Adviser</h1>
+    <p>Load students, select one, and use the buttons to retrieve courses from Dify.</p>
+
+    <section>
+        <h2>List 1 — Students</h2>
+        <button onclick="getStudents()">1. Get students</button>
+        <p id="studentStatus" role="status">No students loaded.</p>
+        <select id="students" size="4" aria-label="Select student" onchange="selectStudent()"></select>
+    </section>
+
+    <section>
+        <h2>List 2 — All courses</h2>
+        <button onclick="getCourses()">2. Get all courses</button>
+        <p id="courseStatus" role="status">No courses loaded.</p>
+        <table>
+            <thead><tr><th>Code</th><th>Course name</th><th>Prerequisites</th></tr></thead>
+            <tbody id="courses"></tbody>
+        </table>
+    </section>
+
+    <section>
+        <h2>List 3 — Finished courses</h2>
+        <button id="finishedButton" onclick="getFinished()" disabled>3. Get finished courses</button>
+        <p id="finishedStatus" role="status">Select a student first.</p>
+        <ul id="finished"></ul>
+    </section>
+
+    <section>
+        <h2>4. Course eligibility</h2>
+        <button id="eligibilityButton" onclick="checkEligibility()" disabled>4. Check eligibility</button>
+        <p id="eligibilityStatus" role="status">Select a student first.</p>
+        <table class="eligible">
+            <thead><tr><th>List 4 — Eligible courses</th><th>List 5 — Reason</th></tr></thead>
+            <tbody id="eligible"></tbody>
+        </table>
+        <table class="blocked">
+            <thead><tr><th>List 6 — Not eligible courses</th><th>List 7 — Why not eligible?</th></tr></thead>
+            <tbody id="blocked"></tbody>
+        </table>
+    </section>
+
+    <p>Classroom demonstration only. Use synthetic student records.</p>
+    <!-- PART 3: JavaScript — one function per button -->
+    <script>
+        // ========================
+        // Shared helpers and data
+        // ========================
+        const $ = id => document.getElementById(id);
+        let courseCatalogue = []; // Used only for course names and reasons.
+
+        // Call the existing Render backend. It calls Dify using a private API key.
+        async function request(url) {
+            const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error);
+            return data;
+        }
+
+        // Add one row to a table. textContent keeps returned data as plain text.
+        function addRow(tableId, ...values) {
+            const row = $(tableId).insertRow();
+            for (const value of values) {
+                row.insertCell().textContent = value;
+            }
+        }
+
+        // When the student changes, clear the previous student's results.
+        function selectStudent() {
+            $('finished').replaceChildren();
+            $('eligible').replaceChildren();
+            $('blocked').replaceChildren();
+            const id = $('students').value;
+            $('finishedButton').disabled = !id;
+            $('eligibilityButton').disabled = !id;
+            $('finishedStatus').textContent = id ? 'Selected: ' + id : 'Select a student first.';
+            $('eligibilityStatus').textContent = $('finishedStatus').textContent;
+        }
+
+        // ========================================
+        // BUTTON 1: Get students → List 1
+        // ========================================
+        async function getStudents() {
+            $('studentStatus').textContent = 'Loading students...';
+            try {
+                const data = await request('/api/students');
+                $('students').replaceChildren();
+                for (const student of data.students) {
+                    const option = new Option(student.name + ' — ' + student.student_id, student.student_id);
+                    $('students').add(option);
+                }
+                $('students').selectedIndex = -1;
+                selectStudent();
+                $('studentStatus').textContent = data.students.length + ' students loaded (' + data.source + ').';
+            } catch (error) {
+                $('studentStatus').textContent = 'Error: ' + error.message;
+            }
+        }
+
+        // ========================================
+        // BUTTON 2: Get courses → List 2
+        // ========================================
+        async function getCourses() {
+            $('courseStatus').textContent = 'Loading courses...';
+            try {
+                const data = await request('/api/courses');
+                courseCatalogue = data.courses;
+                $('courses').replaceChildren();
+                for (const course of courseCatalogue) {
+                    addRow('courses', course.course_code, course.course_name, course.prerequisite || 'None');
+                }
+                $('courseStatus').textContent = courseCatalogue.length + ' courses loaded.';
+            } catch (error) {
+                $('courseStatus').textContent = 'Error: ' + error.message;
+            }
+        }
+
+        // ========================================
+        // BUTTON 3: Get finished courses → List 3
+        // ========================================
+        async function getFinished() {
+            const id = $('students').value;
+            if (!id) return;
+            $('finished').replaceChildren();
+            $('finishedStatus').textContent = 'Loading finished courses...';
+
+            try {
+                const data = await request('/api/student?id=' + encodeURIComponent(id));
+                if ($('students').value !== id) return; // Ignore old student's result.
+                $('finished').replaceChildren();
+
+                for (const code of data.student.completed_courses) {
+                    const course = courseCatalogue.find(c => c.course_code === code);
+                    const item = document.createElement('li');
+                    item.textContent = course ? code + ' — ' + course.course_name : code;
+                    $('finished').append(item);
+                }
+                $('finishedStatus').textContent = data.student.completed_courses.length + ' finished courses.';
+            } catch (error) {
+                if ($('students').value === id) $('finishedStatus').textContent = 'Error: ' + error.message;
+            }
+        }
+
+        // ========================================
+        // BUTTON 4: Check eligibility → Lists 4–7
+        // ========================================
+        async function checkEligibility() {
+            const id = $('students').value;
+            if (!id) return;
+            $('eligible').replaceChildren();
+            $('blocked').replaceChildren();
+            $('eligibilityStatus').textContent = 'Checking eligibility...';
+
+            try {
+                const data = await request('/api/eligibility?id=' + encodeURIComponent(id));
+                if ($('students').value !== id) return;
+                $('eligible').replaceChildren();
+                $('blocked').replaceChildren();
+                let eligibleCount = 0;
+                let blockedCount = 0;
+
+                for (const course of data.results) {
+                    const name = course.code + ' — ' + course.name;
+
+                    if (course.status === 'eligible') {
+                        // Lists 4 and 5: course and reason.
+                        const entry = courseCatalogue.find(c => c.course_code === course.code);
+                        let reason = 'All prerequisites satisfied (Dify).';
+                        if (entry) {
+                            reason = entry.prerequisite.trim()
+                                ? 'Completed prerequisites: ' + entry.prerequisite
+                                : 'No prerequisites required.';
+                        }
+                        addRow('eligible', name, reason);
+                        eligibleCount++;
+                    }
+
+                    if (course.status === 'not_eligible') {
+                        // Lists 6 and 7: course and missing prerequisites.
+                        const reason = course.missing_prerequisites.length
+                            ? 'Missing: ' + course.missing_prerequisites.join(', ')
+                            : 'Dify did not provide a reason.';
+                        addRow('blocked', name, reason);
+                        blockedCount++;
+                    }
+                    // Already completed courses are not shown in either table.
+                }
+
+                $('eligibilityStatus').textContent = eligibleCount + ' eligible, ' + blockedCount + ' not eligible.';
+            } catch (error) {
+                if ($('students').value === id) $('eligibilityStatus').textContent = 'Error: ' + error.message;
+            }
+        }
+    </script>
+</body>
+</html>
